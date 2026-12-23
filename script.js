@@ -10,8 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const searchModal = document.querySelector('#search-modal');
     const searchModalStatus = document.querySelector('.search-modal-status');
     const buttonsContainer = document.querySelector('.buttons-container');
-    const visitorCount = document.querySelector('[data-visitor-count]');
-    
+
     // الحصول على جميع أزرار الإغلاق
     const modalCloses = document.querySelectorAll('.modal-close');
     const viewHistory = [];
@@ -122,20 +121,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     const productSearchIndex = getProductSearchIndex();
-
-    if (visitorCount) {
-        const visitorStorageKey = 'biotechBrandsPageVisits';
-        try {
-            const storedCount = Number.parseInt(localStorage.getItem(visitorStorageKey) || '0', 10);
-            const nextCount = (Number.isFinite(storedCount) && storedCount >= 0 ? storedCount : 0) + 1;
-            localStorage.setItem(visitorStorageKey, String(nextCount));
-            visitorCount.textContent = nextCount.toLocaleString('en-US');
-        } catch (error) {
-            console.error('تعذر حفظ عدد زيارات الصفحة في التخزين المحلي.', error);
-            visitorCount.textContent = 'غير متاح';
-            visitorCount.setAttribute('aria-label', 'تعذر تسجيل عدد الزيارات على هذا المتصفح');
-        }
-    }
 
     const getModalForTrigger = trigger => {
         const target = document.querySelector(trigger.dataset.modalTarget);
