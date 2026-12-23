@@ -261,6 +261,30 @@ h1::after {
     cursor: pointer;
 }
 
+.search-submit {
+    min-height: 38px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--accent-color);
+    color: #192832;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.search-submit:hover {
+    background: #f0b968;
+    transform: translateY(-1px);
+}
+
+.search-submit:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 3px;
+}
+
 .clear-search[hidden],
 .buttons-container[hidden] {
     display: none;

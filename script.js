@@ -3,6 +3,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const modalTriggers = document.querySelectorAll('.modal-trigger');
     const subActions = document.querySelectorAll('.brand-subaction');
     const searchInput = document.querySelector('#brand-search');
+    const searchForm = document.querySelector('.search-box');
     const clearSearch = document.querySelector('.clear-search');
     const searchStatus = document.querySelector('.search-status');
     const searchResults = document.querySelector('.search-results');
@@ -266,12 +267,9 @@ document.addEventListener('DOMContentLoaded', () => {
         showView(searchModal);
     };
 
-    searchInput.addEventListener('input', searchScreens);
-    searchInput.addEventListener('keydown', event => {
-        if (event.key === 'Enter' && searchInput.value.trim()) {
-            event.preventDefault();
-            searchScreens();
-        }
+    searchForm.addEventListener('submit', event => {
+        event.preventDefault();
+        searchScreens();
     });
     clearSearch.addEventListener('click', () => {
         searchInput.value = '';
