@@ -6,8 +6,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const clearSearch = document.querySelector('.clear-search');
     const searchStatus = document.querySelector('.search-status');
     const searchResults = document.querySelector('.search-results');
+    const searchModal = document.querySelector('#search-modal');
+    const searchModalStatus = document.querySelector('.search-modal-status');
     const buttonsContainer = document.querySelector('.buttons-container');
-    const noResults = document.querySelector('.no-results');
     
     // الحصول على جميع أزرار الإغلاق
     const modalCloses = document.querySelectorAll('.modal-close');
@@ -16,6 +17,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const closeModal = modal => {
         modal.classList.remove('is-open');
+        modal.setAttribute('aria-hidden', 'true');
         if (activeView === modal) {
             activeView = null;
             viewHistory.length = 0;
@@ -23,7 +25,101 @@ document.addEventListener('DOMContentLoaded', () => {
         document.body.classList.toggle('modal-open', Boolean(activeView && activeView.classList.contains('modal')));
     };
 
-    const normalizeText = text => text.trim().toLocaleLowerCase('ar');
+    const normalizeText = text => String(text)
+        .normalize('NFKC')
+        .replace(/[\u064B-\u065F\u0670]/g, '')
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/[ىة]/g, character => character === 'ى' ? 'ي' : 'ه')
+        .trim()
+        .toLocaleLowerCase('ar');
+
+    const priceEntries = Array.from(document.querySelectorAll('.routine-image-caption')).map(caption => {
+        const text = caption.textContent.trim();
+        const price = text.match(/(?:price|السعر)\s*[:/ -]?\s*([\d,]+(?:\.\d{1,2})?)/i);
+        return price ? {
+            text: normalizeText(text.replace(price[0], '')).replace(/[^a-z0-9\u0600-\u06ff]/g, ''),
+            price: price[1]
+        } : null;
+    }).filter(Boolean);
+
+    const getProductSearchIndex = () => Array.from(document.querySelectorAll('#skin-data article')).flatMap(brand => {
+        const products = [];
+
+        Array.from(brand.querySelectorAll('button')).forEach(group => {
+            const category = group.children[0] ? group.children[0].textContent.trim() : '';
+            const detailsSource = group.children[1];
+            if (!detailsSource) {
+                return;
+            }
+
+            const headings = Array.from(detailsSource.querySelectorAll('h2'));
+            headings.forEach((heading, index) => {
+                const headingText = heading.cloneNode(true);
+                headingText.querySelectorAll('br').forEach(element => {
+                    element.replaceWith(document.createTextNode('\n'));
+                });
+                const titleLines = headingText.textContent.split(/\n+/).map(line => line.trim()).filter(Boolean);
+                const titleLineSet = new Set(titleLines.map(normalizeText));
+                const title = titleLines.join(' ');
+                if (!title || /key\s+ingredients|active ingredients|skin care guide|advanced skin care/i.test(title)) {
+                    return;
+                }
+
+                const range = document.createRange();
+                range.setStartBefore(heading);
+                if (headings[index + 1]) {
+                    range.setEndBefore(headings[index + 1]);
+                } else {
+                    range.setEndAfter(detailsSource.lastChild);
+                }
+
+                const detail = document.createElement('div');
+                detail.append(range.cloneContents());
+                detail.querySelectorAll('br, hr').forEach(element => {
+                    element.replaceWith(document.createTextNode('\n'));
+                });
+                const lines = detail.textContent.split(/\n+/).map(line => line.trim()).filter(Boolean);
+                const detailText = lines.join(' ');
+                if (!detailText) {
+                    return;
+                }
+
+                const ingredientStart = lines.findIndex(line =>
+                    /المواد\s*الفعاله|المكونات\s*الفعاله|active ingredients|key ingredients|ingredients/i.test(line)
+                );
+                const usageStart = lines.findIndex(line => /الاستخدام|طريقة الاستخدام|how to use|usage/i.test(line));
+                const ingredients = ingredientStart < 0 ? '' : lines.slice(ingredientStart + 1, usageStart > ingredientStart ? usageStart : undefined)
+                    .filter(line => !/^(المواد\s*الفعاله|المكونات\s*الفعاله|active ingredients|key ingredients|ingredients)\s*[:：]?$/i.test(line))
+                    .join('، ');
+                const benefitLines = lines.slice(0, ingredientStart < 0 ? (usageStart < 0 ? lines.length : usageStart) : ingredientStart)
+                    .filter(line =>
+                        !titleLineSet.has(normalizeText(line)) &&
+                        !/المواد\s*الفعاله|المكونات\s*الفعاله|active ingredients|key ingredients|ingredients|الاستخدام|طريقة الاستخدام|how to use|usage/i.test(line) &&
+                        !/لكل العملاء الذين يبحثون عن منتج/i.test(line) &&
+                        !/^\d+(?:[.,]\d+)?$/.test(line)
+                    );
+                const benefits = benefitLines.slice(0, 3).join('، ');
+                const priceMatch = detailText.match(/(?:price|السعر)\s*[:/ -]?\s*([\d,]+(?:\.\d{1,2})?)/i);
+                const englishTitle = titleLines.filter(line => !/[\u0600-\u06ff]/.test(line)).join(' ');
+                const titleKey = normalizeText(englishTitle).replace(/[^a-z0-9\u0600-\u06ff]/g, '');
+                const listedPrice = priceEntries.find(entry => titleKey && entry.text.includes(titleKey));
+
+                products.push({
+                    title,
+                    category,
+                    ingredients,
+                    benefits,
+                    price: priceMatch ? priceMatch[1] : listedPrice ? listedPrice.price : '',
+                    detailHTML: detail.innerHTML,
+                    searchText: normalizeText(`${title} ${category} ${detailText}`)
+                });
+            });
+        });
+
+        return products;
+    });
+
+    const productSearchIndex = getProductSearchIndex();
 
     const getModalForTrigger = trigger => {
         const target = document.querySelector(trigger.dataset.modalTarget);
@@ -48,6 +144,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         activeView = view;
         activeView.classList.add('is-open');
+        activeView.setAttribute('aria-hidden', 'false');
         document.body.classList.toggle('modal-open', activeView.classList.contains('modal'));
     };
 
@@ -57,14 +154,19 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         activeView.classList.remove('is-open');
+        activeView.setAttribute('aria-hidden', 'true');
         activeView = viewHistory.pop() || null;
         if (activeView) {
             activeView.classList.add('is-open');
+            activeView.setAttribute('aria-hidden', 'false');
         }
         document.body.classList.toggle('modal-open', Boolean(activeView && activeView.classList.contains('modal')));
     };
 
     const addBackButton = modal => {
+        if (modal.classList.contains('search-modal')) {
+            return;
+        }
         const content = modal.querySelector('.modal-content');
         if (!content || content.querySelector('.modal-back')) {
             return;
@@ -85,15 +187,32 @@ document.addEventListener('DOMContentLoaded', () => {
         showView(modal);
     };
 
-    const createSnippet = (text, query) => {
-        const cleanText = text.replace(/\s+/g, ' ').trim();
-        const matchIndex = normalizeText(cleanText).indexOf(query);
-        if (matchIndex < 0) {
-            return cleanText.slice(0, 150);
-        }
+    const createProductDetail = product => {
+        const modal = document.createElement('div');
+        modal.className = 'modal product-detail-modal';
+        modal.setAttribute('aria-hidden', 'true');
 
-        const start = Math.max(0, matchIndex - 55);
-        return `${start > 0 ? '... ' : ''}${cleanText.slice(start, start + 150)}${start + 150 < cleanText.length ? ' ...' : ''}`;
+        const content = document.createElement('div');
+        content.className = 'modal-content';
+        content.setAttribute('role', 'dialog');
+        content.setAttribute('aria-modal', 'true');
+        content.setAttribute('aria-label', product.title);
+
+        const closeButton = document.createElement('button');
+        closeButton.type = 'button';
+        closeButton.className = 'modal-close';
+        closeButton.setAttribute('aria-label', 'إغلاق');
+        closeButton.innerHTML = '&times;';
+
+        const detail = document.createElement('div');
+        detail.className = 'product-detail-body';
+        detail.innerHTML = product.detailHTML;
+        content.append(closeButton, detail);
+        modal.append(content);
+        document.body.append(modal);
+        addBackButton(modal);
+        closeButton.addEventListener('click', () => closeModal(modal));
+        return modal;
     };
 
     const searchScreens = () => {
@@ -104,37 +223,56 @@ document.addEventListener('DOMContentLoaded', () => {
         buttonsContainer.hidden = query.length > 0;
 
         if (!query) {
-            noResults.hidden = true;
-            searchStatus.textContent = `إجمالي المنتجات: ${modalTriggers.length}`;
+            searchStatus.textContent = `إجمالي المنتجات: ${productSearchIndex.length}`;
+            if (activeView === searchModal) {
+                closeModal(searchModal);
+            }
             return;
         }
 
-        const matches = Array.from(modalTriggers).filter(trigger => {
-            const modal = getModalForTrigger(trigger);
-            return modal && normalizeText(modal.textContent).includes(query);
-        });
-
-        matches.forEach(trigger => {
-            const modal = getModalForTrigger(trigger);
-            const result = document.createElement('article');
+        const matches = productSearchIndex.filter(product => product.searchText.includes(query));
+        matches.forEach(product => {
+            const result = document.createElement('button');
+            result.type = 'button';
             result.className = 'search-result';
-            result.tabIndex = 0;
-            result.innerHTML = `<span class="search-result-title">${trigger.textContent.trim()}</span><span class="search-result-snippet">${createSnippet(modal.textContent, query)}</span>`;
-            result.addEventListener('click', () => openModal(modal));
-            result.addEventListener('keydown', event => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    openModal(modal);
-                }
+
+            const title = document.createElement('span');
+            title.className = 'search-result-title';
+            title.textContent = product.title;
+            result.append(title);
+
+            const details = [
+                product.category && `نوع البشرة/المشكلة: ${product.category}`,
+                product.ingredients && `المواد الفعالة: ${product.ingredients}`,
+                product.benefits && `الفائدة/الاستخدام: ${product.benefits}`,
+                product.price && `السعر: ${product.price}`
+            ].filter(Boolean);
+            details.forEach(text => {
+                const line = document.createElement('span');
+                line.className = 'search-result-snippet';
+                line.textContent = text;
+                result.append(line);
             });
+
+            result.addEventListener('click', () => openModal(createProductDetail(product)));
             searchResults.append(result);
         });
 
-        noResults.hidden = matches.length !== 0;
-        searchStatus.textContent = `تم العثور على ${matches.length} شاشة تحتوي على: ${searchInput.value.trim()}`;
+        searchStatus.textContent = `تم العثور على ${matches.length} منتجًا مطابقًا: ${searchInput.value.trim()}`;
+        searchModalStatus.textContent = matches.length
+            ? `عدد النتائج: ${matches.length}`
+            : `لم يتم العثور على منتج أو مادة فعالة مطابقة لـ "${searchInput.value.trim()}".`;
+        searchModal.classList.toggle('has-no-results', matches.length === 0);
+        showView(searchModal);
     };
 
     searchInput.addEventListener('input', searchScreens);
+    searchInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && searchInput.value.trim()) {
+            event.preventDefault();
+            searchScreens();
+        }
+    });
     clearSearch.addEventListener('click', () => {
         searchInput.value = '';
         searchScreens();
