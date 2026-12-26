@@ -15,15 +15,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const modalCloses = document.querySelectorAll('.modal-close');
     const viewHistory = [];
     let activeView = null;
+    let viewDepth = 0;
+    const historyStateKey = '__biotechBrandsViewDepth';
+    const installButton = document.querySelector('#install-app-button');
+    let deferredInstallPrompt = null;
+
+    const currentHistoryState = () => (
+        history.state && typeof history.state === 'object' ? history.state : {}
+    );
+    history.replaceState({ ...currentHistoryState(), [historyStateKey]: 0 }, '', location.href);
 
     const closeModal = modal => {
         modal.classList.remove('is-open');
         modal.setAttribute('aria-hidden', 'true');
         if (activeView === modal) {
-            activeView = null;
-            viewHistory.length = 0;
+            closeAllViews();
         }
-        document.body.classList.toggle('modal-open', Boolean(activeView && activeView.classList.contains('modal')));
     };
 
     const normalizeText = text => String(text)
@@ -147,9 +154,11 @@ document.addEventListener('DOMContentLoaded', () => {
         activeView.classList.add('is-open');
         activeView.setAttribute('aria-hidden', 'false');
         document.body.classList.toggle('modal-open', activeView.classList.contains('modal'));
+        viewDepth += 1;
+        history.pushState({ ...currentHistoryState(), [historyStateKey]: viewDepth }, '', location.href);
     };
 
-    const goBack = () => {
+    const restorePreviousView = () => {
         if (!activeView) {
             return;
         }
@@ -164,6 +173,42 @@ document.addEventListener('DOMContentLoaded', () => {
         document.body.classList.toggle('modal-open', Boolean(activeView && activeView.classList.contains('modal')));
     };
 
+    const goBack = () => {
+        if (!activeView) {
+            return;
+        }
+        if (viewDepth > 0) {
+            history.back();
+            return;
+        }
+        restorePreviousView();
+    };
+
+    const closeAllViews = () => {
+        if (viewDepth > 0) {
+            history.go(-viewDepth);
+            return;
+        }
+        if (activeView) {
+            activeView.classList.remove('is-open');
+            activeView.setAttribute('aria-hidden', 'true');
+        }
+        activeView = null;
+        viewHistory.length = 0;
+        document.body.classList.remove('modal-open');
+    };
+
+    window.addEventListener('popstate', event => {
+        const targetDepth = Number.isInteger(event.state && event.state[historyStateKey])
+            ? event.state[historyStateKey]
+            : 0;
+        while (viewDepth > targetDepth) {
+            restorePreviousView();
+            viewDepth -= 1;
+        }
+        viewDepth = targetDepth;
+    });
+
     const addBackButton = modal => {
         if (modal.classList.contains('search-modal')) {
             return;
@@ -176,10 +221,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const backButton = document.createElement('button');
         backButton.type = 'button';
         backButton.className = 'modal-back';
-        backButton.textContent = 'رجوع';
-        backButton.setAttribute('aria-label', 'رجوع إلى الخطوة السابقة');
+        backButton.textContent = 'رجوع / Back';
+        backButton.setAttribute('aria-label', 'رجوع إلى الخطوة السابقة / Back to previous step');
         backButton.addEventListener('click', goBack);
-        content.appendChild(backButton);
+        content.classList.add('has-modal-back');
+        content.prepend(backButton);
     };
 
     document.querySelectorAll('.modal').forEach(addBackButton);
@@ -340,8 +386,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const closeSkinMenu = () => {
         skinMenuModal.classList.remove('is-open');
         if (activeView === skinMenuModal) {
-            activeView = null;
-            viewHistory.length = 0;
+            closeAllViews();
         }
         document.body.classList.toggle('modal-open', Boolean(activeView && activeView.classList.contains('modal')));
     };
@@ -426,4 +471,51 @@ document.addEventListener('DOMContentLoaded', () => {
             goBack();
         }
     });
+
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true;
+    const isIOSSafari = /iPhone|iPad|iPod/.test(navigator.userAgent) &&
+        /Safari/.test(navigator.userAgent) &&
+        !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
+
+    if (!isStandalone && isIOSSafari) {
+        installButton.hidden = false;
+    }
+
+    window.addEventListener('beforeinstallprompt', event => {
+        event.preventDefault();
+        deferredInstallPrompt = event;
+        installButton.hidden = false;
+    });
+
+    installButton.addEventListener('click', async () => {
+        if (isIOSSafari && !deferredInstallPrompt) {
+            window.alert('لتثبيت التطبيق على iPhone أو iPad، اضغط زر المشاركة Share ثم اختر "إضافة إلى الشاشة الرئيسية" / To install, tap Share, then "Add to Home Screen".');
+            return;
+        }
+        if (!deferredInstallPrompt) {
+            return;
+        }
+
+        try {
+            await deferredInstallPrompt.prompt();
+            await deferredInstallPrompt.userChoice;
+        } catch (error) {
+            console.error('تعذر فتح نافذة تثبيت التطبيق:', error);
+            window.alert('تعذر فتح نافذة التثبيت. حاول التثبيت من قائمة المتصفح.');
+        } finally {
+            deferredInstallPrompt = null;
+            installButton.hidden = true;
+        }
+    });
+
+    window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        installButton.hidden = true;
+    });
+
+    if ('serviceWorker' in navigator && window.isSecureContext) {
+        navigator.serviceWorker.register('./service-worker.js')
+            .catch(error => console.error('تعذر تسجيل Service Worker:', error));
+    }
 });

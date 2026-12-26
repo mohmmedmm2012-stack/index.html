@@ -616,6 +616,11 @@ h1::after {
     scrollbar-color: var(--primary-color) var(--light-gray-color);
 }
 
+.modal-content.has-modal-back {
+    box-sizing: border-box;
+    padding-top: 76px;
+}
+
 /* زر الإغلاق */
 .modal-close {
     display: grid;
@@ -624,7 +629,7 @@ h1::after {
     height: 38px;
     color: var(--primary-hover-color);
     position: absolute;
-    left: 18px;
+    inset-inline-end: 18px;
     top: 18px;
     background: #dcece8;
     border: 1px solid rgba(15, 118, 110, 0.18);
@@ -639,7 +644,7 @@ h1::after {
 .modal-back {
     min-height: 38px;
     position: absolute;
-    right: 18px;
+    inset-inline-start: 18px;
     top: 18px;
     padding: 0 12px;
     color: var(--primary-hover-color);
@@ -816,17 +821,21 @@ h1::after {
         border-radius: 16px;
     }
 
+    .modal-content.has-modal-back {
+        padding-top: 68px;
+    }
+
     .modal {
         padding: 12px;
     }
 
     .modal-close {
-        left: 12px;
+        inset-inline-end: 12px;
         top: 12px;
     }
 
     .modal-back {
-        right: 12px;
+        inset-inline-start: 12px;
         top: 12px;
     }
 
@@ -1134,6 +1143,31 @@ h1::after {
     border-color: #eadbd3;
     background: #fbf3ef;
     color: #514542;
+}
+
+.install-app-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    margin: 18px auto 0;
+    padding: 8px 18px;
+    border: 1px solid #ead5d2;
+    border-radius: 999px;
+    background: #a45b68;
+    color: #fffdfa;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.install-app-button:hover,
+.install-app-button:focus-visible {
+    background: #854653;
+}
+
+.install-app-button[hidden] {
+    display: none;
 }
 
 .skin-choice:hover,
